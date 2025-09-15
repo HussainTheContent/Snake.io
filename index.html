@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake.IO Browser Game</title>
+<style>
+  body{margin:0;overflow:hidden;background:#111;color:#fff;font-family:Arial, sans-serif}
+  canvas{display:block;background:#0b0b1e;margin:0 auto;display:block;}
+  #scoreboard{
+    position:absolute;top:10px;left:10px;background:rgba(0,0,0,0.5);padding:10px;border-radius:10px;
+  }
+  #scoreboard div{margin-bottom:4px;}
+</style>
+</head>
+<body>
+
+<canvas id="game" width="800" height="600"></canvas>
+<div id="scoreboard">
+  <div>Your Score: <span id="score">0</span></div>
+  <div>Top Scores:</div>
+  <div id="leaderboard"></div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = canvas.width, H = canvas.height;
+
+let keys = {left:false,right:false,up:false,down:false};
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='ArrowUp'||e.key==='w') keys.up=true;
+  if(e.key==='ArrowDown'||e.key==='s') keys.down=true;
+  if(e.key==='ArrowLeft'||e.key==='a') keys.left=true;
+  if(e.key==='ArrowRight'||e.key==='d') keys.right=true;
+});
+document.addEventListener('keyup',e=>{
+  if(e.key==='ArrowUp'||e.key==='w') keys.up=false;
+  if(e.key==='ArrowDown'||e.key==='s') keys.down=false;
+  if(e.key==='ArrowLeft'||e.key==='a') keys.left=false;
+  if(e.key==='ArrowRight'||e.key==='d') keys.right=false;
+});
+
+const gridSize = 20;
+
+class Snake{
+  constructor(x,y,color='lime'){
+    this.x=x; this.y=y; this.dx=gridSize; this.dy=0;
+    this.color=color; this.body=[{x:x,y:y}]; this.maxLength=5;
+    this.score=0;
+  }
+  update(){
+    // move
+    this.x += this.dx;
+    this.y += this.dy;
+    
+    // wrap around screen
+    if(this.x<0) this.x=W-gridSize;
+    if(this.x>=W) this.x=0;
+    if(this.y<0) this.y=H-gridSize;
+    if(this.y>=H) this.y=0;
+    
+    this.body.push({x:this.x, y:this.y});
+    while(this.body.length>this.maxLength) this.body.shift();
+    
+    // direction controls
+    if(keys.left && this.dx===0){this.dx=-gridSize; this.dy=0;}
+    if(keys.right && this.dx===0){this.dx=gridSize; this.dy=0;}
+    if(keys.up && this.dy===0){this.dx=0; this.dy=-gridSize;}
+    if(keys.down && this.dy===0){this.dx=0; this.dy=gridSize;}
+  }
+  draw(){
+    ctx.fillStyle=this.color;
+    for(const seg of this.body){
+      ctx.fillRect(seg.x, seg.y, gridSize-1, gridSize-1);
+    }
+  }
+  checkCollision(){
+    for(let i=0;i<this.body.length-1;i++){
+      if(this.body[i].x===this.x && this.body[i].y===this.y) return true;
+    }
+    return false;
+  }
+}
+
+class Food{
+  constructor(){
+    this.x = Math.floor(Math.random()*(W/gridSize))*gridSize;
+    this.y = Math.floor(Math.random()*(H/gridSize))*gridSize;
+    this.color = `hsl(${Math.random()*360},80%,60%)`;
+  }
+  draw(){
+    ctx.fillStyle=this.color;
+    ctx.fillRect(this.x,this.y,gridSize-1,gridSize-1);
+  }
+}
+
+let snake = new Snake(100,100);
+let foods = [];
+for(let i=0;i<5;i++) foods.push(new Food());
+let bots = [];
+for(let i=0;i<3;i++){
+  const bot = new Snake(Math.random()*W,Math.random()*H,`hsl(${Math.random()*360},80%,60%)`);
+  bot.maxLength = 5 + Math.floor(Math.random()*3);
+  bots.push(bot);
+}
+
+function updateBots(){
+  for(const bot of bots){
+    const target = foods[Math.floor(Math.random()*foods.length)];
+    if(bot.x < target.x) {bot.dx=gridSize; bot.dy=0;}
+    if(bot.x > target.x) {bot.dx=-gridSize; bot.dy=0;}
+    if(bot.y < target.y) {bot.dx=0; bot.dy=gridSize;}
+    if(bot.y > target.y) {bot.dx=0; bot.dy=-gridSize;}
+    bot.update();
+    // eat food
+    for(let i=0;i<foods.length;i++){
+      if(bot.x===foods[i].x && bot.y===foods[i].y){
+        bot.maxLength++;
+        foods[i] = new Food();
+        break;
+      }
+    }
+  }
+}
+
+function checkFood(){
+  for(let i=0;i<foods.length;i++){
+    if(snake.x===foods[i].x && snake.y===foods[i].y){
+      snake.maxLength++;
+      snake.score++;
+      foods[i] = new Food();
+      document.getElementById('score').textContent = snake.score;
+      break;
+    }
+  }
+}
+
+function draw(){
+  ctx.fillStyle='#0b0b1e';
+  ctx.fillRect(0,0,W,H);
+  snake.draw();
+  for(const bot of bots) bot.draw();
+  for(const f of foods) f.draw();
+}
+
+function checkCollisions(){
+  if(snake.checkCollision()){
+    alert('Game Over! Your score: '+snake.score);
+    snake = new Snake(100,100);
+    snake.maxLength=5;
+    snake.score=0;
+    document.getElementById('score').textContent = 0;
+  }
+}
+
+function updateLeaderboard(){
+  const allSnakes = [snake,...bots].sort((a,b)=>b.maxLength-a.maxLength);
+  const lb = document.getElementById('leaderboard');
+  lb.innerHTML='';
+  for(let i=0;i<Math.min(5,allSnakes.length);i++){
+    lb.innerHTML += `<div>${allSnakes[i].color==='lime'?'You':allSnakes[i].color}: ${allSnakes[i].maxLength-5}</div>`;
+  }
+}
+
+function loop(){
+  snake.update();
+  updateBots();
+  checkFood();
+  checkCollisions();
+  draw();
+  updateLeaderboard();
+  requestAnimationFrame(loop);
+}
+
+loop();
+</script>
+
+</body>
+</html>
